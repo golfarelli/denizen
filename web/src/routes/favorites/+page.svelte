@@ -33,7 +33,7 @@
 	onMount(load);
 
 	function openItem(item: Item) {
-		goto(itemHref(item.type, item.id, 'favorites'));
+		goto(itemHref(item.type, item.target_id ?? item.id, 'favorites'));
 	}
 
 	let openMenuFor = $state<string | null>(null);
@@ -155,7 +155,7 @@
 						<div class="dropdown-menu" onclick={(e) => e.stopPropagation()} role="menu">
 							<a
 								role="menuitem"
-								href={itemHref(item.type, item.id, 'favorites')}
+								href={itemHref(item.type, item.target_id ?? item.id, 'favorites')}
 								target="_blank"
 								rel="noopener"
 								onclick={closeMenu}
