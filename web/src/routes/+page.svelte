@@ -886,7 +886,7 @@
 		const newName = await promptDialog($t('common.newNamePrompt'), { defaultValue: item.name, confirmLabel: $t('common.rename') });
 		if (!newName || newName === item.name) return;
 		try {
-			await api.move(item.id, newName, currentFolderId);
+			await api.move(item.id, newName, item.parent_id); // not currentFolderId: a search result can live elsewhere
 			await load(currentFolderId);
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : $t('common.errors.couldNotRename');
