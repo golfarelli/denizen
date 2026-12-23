@@ -498,13 +498,13 @@
 					{$t('nav.settings')}
 				</a>
 				<button class="sidebar-shortcuts-btn" onclick={() => (shortcutsOpen = true)}>
-						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
-							<rect x="3" y="6" width="18" height="12" rx="2" />
-							<path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" stroke-linecap="round" />
-						</svg>
-						{$t('nav.shortcuts')}
-					</button>
-					{#if $me?.is_admin}
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+						<rect x="3" y="6" width="18" height="12" rx="2" />
+						<path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" stroke-linecap="round" />
+					</svg>
+					{$t('nav.shortcuts')}
+				</button>
+				{#if $me?.is_admin}
 					<a href="/admin" class:active={$page.url.pathname === '/admin'}>
 						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
 							<path d="M4 6h6M14 6h6M4 12h10M18 12h2M4 18h4M12 18h8" stroke-linecap="round" />
