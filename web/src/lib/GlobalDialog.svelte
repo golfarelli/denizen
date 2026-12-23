@@ -39,6 +39,10 @@
 	}
 
 	function handleClose() {
+		// close fires asynchronously: a request opened right after the previous
+		// one was settled (a key shortcut pressed twice quickly) must not be
+		// cancelled by that earlier dialog's own late close event.
+		if (dialogEl.open) return;
 		const req = $dialogRequest;
 		if (!req) return; // already settled by a button below
 		settle(req, req.kind === 'prompt' ? null : false);
