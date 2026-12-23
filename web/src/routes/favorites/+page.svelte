@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { itemHref } from '$lib/itemHref';
 	import { api, ApiError, type Item } from '$lib/api';
 	import FileIcon from '$lib/FileIcon.svelte';
 	import SkeletonList from '$lib/SkeletonList.svelte';
@@ -32,11 +33,7 @@
 	onMount(load);
 
 	function openItem(item: Item) {
-		if (item.type === 'folder') {
-			goto(`/?folder=${encodeURIComponent(item.id)}`);
-			return;
-		}
-		goto(`/file/${item.id}?from=favorites`);
+		goto(itemHref(item.type, item.id, 'favorites'));
 	}
 
 	let openMenuFor = $state<string | null>(null);
@@ -156,6 +153,18 @@
 						<!-- svelte-ignore a11y_interactive_supports_focus -->
 						<!-- svelte-ignore a11y_click_events_have_key_events -->
 						<div class="dropdown-menu" onclick={(e) => e.stopPropagation()} role="menu">
+							<a
+								role="menuitem"
+								href={itemHref(item.type, item.id, 'favorites')}
+								target="_blank"
+								rel="noopener"
+								onclick={closeMenu}
+							>
+								<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+									<path d="M14 4h6v6M20 4l-8 8M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" stroke-linecap="round" stroke-linejoin="round" />
+								</svg>
+								{$t('common.openInNewTab')}
+							</a>
 							<button role="menuitem" onclick={() => openItem(item)}>
 								<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
 									<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" stroke-linejoin="round" />

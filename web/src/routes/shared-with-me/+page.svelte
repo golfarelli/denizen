@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { goto } from '$app/navigation';
+	import { itemHref } from '$lib/itemHref';
 	import { api, ApiError, type ReceivedShare, type Item } from '$lib/api';
 	import FileIcon from '$lib/FileIcon.svelte';
 	import SkeletonList from '$lib/SkeletonList.svelte';
@@ -149,10 +150,10 @@
 			// — its ?folder= handling already resolves a shared folder's
 			// owner and lists its children (see ItemService.ListChildren),
 			// no dedicated "browsing someone else's drive" page needed.
-			goto(`/?folder=${encodeURIComponent(share.item.id)}`);
+			goto(itemHref('folder', share.item.id));
 			return;
 		}
-		goto(`/file/${share.item.id}?from=shared-with-me`);
+		goto(itemHref('file', share.item.id, 'shared-with-me'));
 	}
 
 	function formatDate(unixSeconds: number): string {
@@ -250,6 +251,18 @@
 						<!-- svelte-ignore a11y_click_events_have_key_events -->
 						<div class="dropdown-menu" onclick={(e) => e.stopPropagation()} role="menu">
 							{#if share.item}
+								<a
+									role="menuitem"
+									href={itemHref(share.item.type, share.item.id, 'shared-with-me')}
+									target="_blank"
+									rel="noopener"
+									onclick={closeMenu}
+								>
+									<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+										<path d="M14 4h6v6M20 4l-8 8M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" stroke-linecap="round" stroke-linejoin="round" />
+									</svg>
+									{$t('common.openInNewTab')}
+								</a>
 								<button role="menuitem" onclick={() => openItem(share)}>
 									<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
 										<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z" stroke-linejoin="round" />

@@ -1751,7 +1751,8 @@ dialog::backdrop {
 	padding: var(--space-1);
 }
 
-.dropdown-menu button {
+.dropdown-menu button,
+.dropdown-menu a[role='menuitem'] {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
@@ -1764,13 +1765,16 @@ dialog::backdrop {
 	font: inherit;
 	color: inherit;
 	cursor: pointer;
+	text-decoration: none;
 }
 
-.dropdown-menu button svg {
+.dropdown-menu button svg,
+.dropdown-menu a[role='menuitem'] svg {
 	flex-shrink: 0;
 }
 
-.dropdown-menu button:hover {
+.dropdown-menu button:hover,
+.dropdown-menu a[role='menuitem']:hover {
 	background: var(--color-surface);
 }
 
@@ -2007,7 +2011,8 @@ dialog::backdrop {
 		padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
 	}
 
-	.dropdown-menu button {
+	.dropdown-menu button,
+	.dropdown-menu a[role='menuitem'] {
 		padding: var(--space-3);
 		font-size: 1rem;
 	}

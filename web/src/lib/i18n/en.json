@@ -17,6 +17,7 @@
 	"common.removeShortcut": "Remove shortcut",
 	"common.delete": "Delete",
 	"common.open": "Open",
+	"common.openInNewTab": "Open in new tab",
 	"common.home": "Home",
 	"common.actionsFor": "Actions for {name}",
 	"common.sortBy": "Sort by",
