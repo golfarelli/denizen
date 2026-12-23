@@ -59,6 +59,8 @@ export function formatKey(key: string, mac = IS_MAC): string {
 export function isTypingTarget(target: EventTarget | null): boolean {
 	return (
 		target instanceof HTMLElement &&
+		// Focus lingers for a moment on the field of a dialog that just closed.
+		!target.closest('dialog:not([open])') &&
 		(target.isContentEditable ||
 			target.matches('textarea, select, input:not([type=checkbox], [type=radio], [type=button], [type=submit], [type=file], [type=range])'))
 	);

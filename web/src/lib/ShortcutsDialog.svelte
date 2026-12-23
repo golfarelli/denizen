@@ -12,7 +12,16 @@
 	});
 </script>
 
-<dialog bind:this={dialogEl} onclose={() => (open = false)} class="card shortcuts-dialog">
+<!-- close fires asynchronously: `open` is already reset on cancel (Esc), and a late
+     close from the previous time must not undo a reopen that happened meanwhile. -->
+<dialog
+	bind:this={dialogEl}
+	oncancel={() => (open = false)}
+	onclose={() => {
+		if (!dialogEl.open) open = false;
+	}}
+	class="card shortcuts-dialog"
+>
 	<h2>{$t('shortcuts.heading')}</h2>
 	<dl class="shortcuts-list">
 		{#each SHORTCUTS as shortcut (shortcut.labelKey)}
