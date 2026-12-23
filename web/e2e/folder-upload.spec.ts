@@ -66,6 +66,20 @@ async function serverTree(page: Page, name: string): Promise<string[]> {
 	}, name);
 }
 
+// The root is shared by the whole suite: leave it as it was, or later specs
+// find their own rows pushed down the page.
+test.afterEach(async ({ page }) => {
+	await page.evaluate(async () => {
+		const { accessToken } = JSON.parse(localStorage.getItem('denizen.auth')!);
+		const headers = { Authorization: `Bearer ${accessToken}` };
+		const body = await (await fetch('/api/v1/items', { headers })).json();
+		const items = (Array.isArray(body) ? body : body.items) as { id: string; name: string }[];
+		for (const item of items.filter((i) => /^(E2E Folder|loose-)/.test(i.name))) {
+			await fetch(`/api/v1/items/${item.id}`, { method: 'DELETE', headers });
+		}
+	});
+});
+
 const entry = (page: Page, name: string) => page.locator('.upload-entry', { hasText: name });
 
 test('dropping a folder recreates its whole tree; dropping it again makes a separate copy', async ({ page }) => {
