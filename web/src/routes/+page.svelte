@@ -3,6 +3,7 @@
 	import { loadPersisted, savePersisted } from '$lib/persistedState';
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
+	import { itemHref } from '$lib/itemHref';
 	import { newMenuActions } from '$lib/newMenu';
 	import { promptDialog, confirmDialog } from '$lib/dialog';
 	import { api, ApiError, type Item } from '$lib/api';
@@ -669,7 +670,7 @@
 	});
 
 	function openFolder(id: string) {
-		goto(`/?folder=${encodeURIComponent(id)}`);
+		goto(itemHref('folder', id));
 	}
 
 	// The "from" param is how /file/[id] knows which folder's "← Back" link
@@ -677,8 +678,7 @@
 	// isn't reliable for that either (a bookmark or a page reload before
 	// this navigation both have no history entry to go back to).
 	function openFile(id: string) {
-		const from = currentFolderId ? `?from=${encodeURIComponent(currentFolderId)}` : '';
-		goto(`/file/${id}${from}`);
+		goto(itemHref('file', id, currentFolderId));
 	}
 
 	function goToCrumb(id: string | null) {
@@ -686,7 +686,7 @@
 			goto('/shared-with-me');
 			return;
 		}
-		goto(id ? `/?folder=${encodeURIComponent(id)}` : '/');
+		goto(id ? itemHref('folder', id) : '/');
 	}
 
 	async function handleNewFolder() {
@@ -1305,6 +1305,18 @@
 					<!-- svelte-ignore a11y_interactive_supports_focus -->
 					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<div class="dropdown-menu" onclick={(e) => e.stopPropagation()} role="menu">
+						<a
+							role="menuitem"
+							href={itemHref(item.type, item.target_id ?? item.id, currentFolderId)}
+							target="_blank"
+							rel="noopener"
+							onclick={closeMenu}
+						>
+							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+								<path d="M14 4h6v6M20 4l-8 8M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" stroke-linecap="round" stroke-linejoin="round" />
+							</svg>
+							{$t('common.openInNewTab')}
+						</a>
 						{#if item.type === 'file'}
 							<button role="menuitem" onclick={(e) => handleDownload(item, e)}>
 								<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">

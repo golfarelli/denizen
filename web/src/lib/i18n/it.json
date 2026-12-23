@@ -17,6 +17,7 @@
 	"common.removeShortcut": "Rimuovi collegamento",
 	"common.delete": "Elimina",
 	"common.open": "Apri",
+	"common.openInNewTab": "Apri in nuova scheda",
 	"common.home": "Home",
 	"common.actionsFor": "Azioni per {name}",
 	"common.sortBy": "Ordina per",
