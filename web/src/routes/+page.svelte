@@ -1,8 +1,9 @@
 <script lang="ts">
-	import { onDestroy, untrack } from 'svelte';
+	import { onDestroy, untrack, tick } from 'svelte';
 	import { loadPersisted, savePersisted } from '$lib/persistedState';
 	import { page } from '$app/stores';
 	import { goto } from '$app/navigation';
+	import { itemHref } from '$lib/itemHref';
 	import { newMenuActions } from '$lib/newMenu';
 	import { promptDialog, confirmDialog } from '$lib/dialog';
 	import { api, ApiError, type Item } from '$lib/api';
@@ -33,6 +34,7 @@
 	import SortArrow from '$lib/SortArrow.svelte';
 	import SortMenu from '$lib/SortMenu.svelte';
 	import { t } from '$lib/i18n';
+	import { IS_MAC, CHORD_TIMEOUT_MS, matchShortcut, shortcutsBlocked, type ShortcutId } from '$lib/shortcuts';
 
 	interface Crumb {
 		id: string | null;
@@ -71,6 +73,7 @@
 	let uploads = $state<UploadEntry[]>([]);
 	let dragging = $state(false);
 	let fileInput: HTMLInputElement;
+	let searchInput: HTMLInputElement;
 	let sharingItem = $state<Item | null>(null);
 	let movingItems = $state<Item[] | null>(null);
 	// Which of MoveDialog's two behaviors movingItems is currently open
@@ -109,6 +112,19 @@
 	// reserve and was wrong twice: the bar wraps to a different number of
 	// lines depending on the viewport width and the translated label widths.
 	let selectionToolbarHeight = $state(0);
+	// Same idea for the mobile .fab: measured (0 when not rendered or
+	// display:none on desktop) so the last row can scroll clear of it.
+	let fabHeight = $state(0);
+	// Bottom reserve under the listing: the selection toolbar while selecting,
+	// else the FAB. main.with-topbar's own padding already clears the tab bar,
+	// so only the FAB's height plus a margin is added on top of it.
+	const listPaddingBottom = $derived(
+		selectedIds.size > 0
+			? `calc(${selectionToolbarHeight}px + var(--space-4))`
+			: currentFolderCanEdit && fabHeight > 0
+				? `calc(${fabHeight}px + var(--space-4))`
+				: undefined
+	);
 	// The last item explicitly clicked or Ctrl/Cmd-clicked (not
 	// Shift-clicked) — Shift+click selects the whole range between this and
 	// the new target, same anchor Drive/Finder both use, kept until a plain
@@ -477,7 +493,7 @@
 	// hijacked.
 	$effect(() => {
 		function handleKeydown(e: KeyboardEvent) {
-			if (!(e.ctrlKey || e.metaKey) || e.key.toLowerCase() !== 'a') return;
+			if (!(e.ctrlKey || e.metaKey) || e.altKey || e.key.toLowerCase() !== 'a') return; // Ctrl+Alt+A is Share
 			const target = e.target;
 			if (target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement) return;
 			e.preventDefault();
@@ -485,6 +501,151 @@
 		}
 		window.addEventListener('keydown', handleKeydown);
 		return () => window.removeEventListener('keydown', handleKeydown);
+	});
+
+	// Keyboard shortcuts (lib/shortcuts.ts has the key matching and the list
+	// shown in the shortcuts dialog). Capture phase so it sees Esc/Enter before
+	// a menu's own handler closes it, or a row's handler acts on it. Every
+	// action goes through the same handler the menu/toolbar uses, with the
+	// same permission checks.
+	let chordPending = false;
+	let chordTimer: ReturnType<typeof setTimeout> | undefined;
+	let selectionCursorId: string | null = null; // the end of the selection that arrows move
+	const ARROWS: ShortcutId[] = ['up', 'down', 'left', 'right'];
+
+	function cancelChord() {
+		clearTimeout(chordTimer);
+		chordPending = false;
+	}
+
+	// Tiles per visual row of the grid, measured: it depends on the viewport.
+	function gridColumns(): number {
+		const tiles = document.querySelectorAll<HTMLElement>('.item-tile');
+		let n = 0;
+		while (n < tiles.length && tiles[n].offsetTop === tiles[0].offsetTop) n++;
+		return Math.max(n, 1);
+	}
+
+	async function scrollToItem(id: string) {
+		await tick();
+		const el = document.querySelector<HTMLElement>(`[data-item-id="${CSS.escape(id)}"]`);
+		if (!el) return;
+		const height = (selector: string) => document.querySelector(selector)?.getBoundingClientRect().height ?? 0;
+		// Keep it clear of the sticky top bar + list header and the fixed selection toolbar.
+		el.style.scrollMarginTop = `${height('.topbar') + height('.item-list-header')}px`;
+		el.style.scrollMarginBottom = `${height('.selection-toolbar') + 16}px`;
+		el.scrollIntoView({ block: 'nearest' });
+	}
+
+	function moveSelection(delta: number, extend: boolean) {
+		const ids = visibleItems.map((i) => i.id);
+		const cursorId =
+			[selectionCursorId, selectionAnchorId].find((id) => id && selectedIds.has(id)) ?? ids.find((id) => selectedIds.has(id));
+		const from = cursorId ? ids.indexOf(cursorId) : -1;
+		if (from !== -1 && Math.abs(delta) > 1 && (from + delta < 0 || from + delta >= ids.length)) return; // grid: no row above/below, stay put
+		const to = from === -1 ? (delta > 0 ? 0 : ids.length - 1) : Math.min(Math.max(from + delta, 0), ids.length - 1);
+		const anchorId = extend && selectionAnchorId && selectedIds.has(selectionAnchorId) ? selectionAnchorId : ids[to];
+		if (anchorId !== ids[to]) {
+			const [a, b] = [ids.indexOf(anchorId), to].sort((x, y) => x - y);
+			selectedIds = new Set(ids.slice(a, b + 1));
+		} else {
+			selectedIds = new Set([ids[to]]);
+		}
+		selectionAnchorId = anchorId;
+		selectionCursorId = ids[to];
+		scrollToItem(ids[to]);
+	}
+
+	// Returns whether the shortcut applied (the caller then preventDefaults).
+	function runShortcut(id: ShortcutId, shift: boolean): boolean {
+		const items = selectedItems;
+		const one = items.length === 1 ? items[0] : null;
+		const grid = $viewMode === 'grid';
+		switch (id) {
+			case 'search':
+				searchInput?.focus();
+				return !!searchInput;
+			case 'up':
+			case 'down':
+			case 'left':
+			case 'right': {
+				if (visibleItems.length === 0 || ((id === 'left' || id === 'right') && !grid)) return false;
+				const step = id === 'up' || id === 'down' ? (grid ? gridColumns() : 1) : 1;
+				moveSelection(id === 'up' || id === 'left' ? -step : step, shift);
+				return true;
+			}
+			case 'open':
+				if (!one) return false;
+				handleItemDblClick(one);
+				return true;
+			case 'openNewTab':
+				if (!one) return false;
+				window.open(itemHref(one.type, one.target_id ?? one.id, currentFolderId), '_blank', 'noopener');
+				return true;
+			case 'rename':
+				if (!one?.can_edit) return false;
+				handleRename(one);
+				return true;
+			case 'delete':
+				if (items.length === 0 || !items.every((i) => i.can_edit)) return false;
+				if (one) handleDelete(one);
+				else handleBulkDelete();
+				return true;
+			case 'move':
+				if (items.length === 0 || !items.every((i) => i.can_edit)) return false;
+				handleBulkMove();
+				return true;
+			case 'share':
+				if (items.length === 0 || !items.every((i) => i.owned)) return false;
+				if (!one) handleBulkShare();
+				else if (one.target_id) return false; // same as the menu: a shortcut is not shared itself
+				else handleStartShare(one);
+				return true;
+			case 'favorite':
+				if (items.length === 0) return false;
+				if (one) handleToggleFavorite(one);
+				else handleBulkFavorite();
+				return true;
+			case 'chord':
+				if (!$newMenuActions?.canCreate) return false;
+				chordPending = true;
+				chordTimer = setTimeout(cancelChord, CHORD_TIMEOUT_MS);
+				return true;
+			case 'newFolder':
+			case 'upload':
+				if (!$newMenuActions?.canCreate) return false;
+				if (id === 'newFolder') $newMenuActions.newFolder();
+				else $newMenuActions.upload();
+				return true;
+			case 'clear':
+				if (selectedIds.size === 0) return false;
+				clearSelection();
+				return true;
+		}
+		return false;
+	}
+
+	$effect(() => {
+		function handleShortcut(e: KeyboardEvent) {
+			if (['Shift', 'Control', 'Alt', 'Meta', 'AltGraph'].includes(e.key)) return; // a modifier alone doesn't cancel a sequence
+			const afterChord = chordPending;
+			cancelChord();
+			if (shortcutsBlocked(e)) return;
+			const id = matchShortcut(e, IS_MAC, afterChord);
+			if (!id || id === 'help' || (e.repeat && !ARROWS.includes(id))) return;
+			const target = e.target as HTMLElement;
+			// A focused control keeps its native behavior, except on an item itself
+			// (a row, or a tile's button) where Enter must open the *selected* item.
+			if (target.closest('[role=separator]')) return;
+			const onControl = target.closest('a, button, input, summary') && !target.closest('.item-row, .item-tile-main');
+			if ((id === 'open' || id === 'openNewTab') && (onControl || target.closest('.row-menu'))) return;
+			if (runShortcut(id, e.shiftKey)) e.preventDefault();
+		}
+		window.addEventListener('keydown', handleShortcut, true);
+		return () => {
+			window.removeEventListener('keydown', handleShortcut, true);
+			cancelChord();
+		};
 	});
 
 	// Debounced so every keystroke doesn't fire a request — 300ms is short
@@ -656,7 +817,7 @@
 	});
 
 	function openFolder(id: string) {
-		goto(`/?folder=${encodeURIComponent(id)}`);
+		goto(itemHref('folder', id));
 	}
 
 	// The "from" param is how /file/[id] knows which folder's "← Back" link
@@ -664,8 +825,7 @@
 	// isn't reliable for that either (a bookmark or a page reload before
 	// this navigation both have no history entry to go back to).
 	function openFile(id: string) {
-		const from = currentFolderId ? `?from=${encodeURIComponent(currentFolderId)}` : '';
-		goto(`/file/${id}${from}`);
+		goto(itemHref('file', id, currentFolderId));
 	}
 
 	function goToCrumb(id: string | null) {
@@ -673,7 +833,7 @@
 			goto('/shared-with-me');
 			return;
 		}
-		goto(id ? `/?folder=${encodeURIComponent(id)}` : '/');
+		goto(id ? itemHref('folder', id) : '/');
 	}
 
 	async function handleNewFolder() {
@@ -716,12 +876,13 @@
 		}
 	}
 
-	async function handleDelete(item: Item, event: MouseEvent) {
-		event.stopPropagation();
+	async function handleDelete(item: Item, event?: MouseEvent) {
+		event?.stopPropagation();
 		closeMenu();
 		if (!(await confirmDialog($t('common.confirmTrash', { name: item.name }), { confirmLabel: $t('common.delete'), danger: true }))) return;
 		try {
 			await api.deleteItem(item.id);
+			selectedIds = new Set([...selectedIds].filter((id) => id !== item.id)); // no stale "1 selected" bar
 			await load(currentFolderId);
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : $t('common.errors.couldNotDelete');
@@ -732,21 +893,21 @@
 	// (see CONTRIBUTING.md on why that's items' convention, unlike users'
 	// partial-update PATCH) — a rename is just that call with the same
 	// folder it's already in, only the name actually changing.
-	async function handleRename(item: Item, event: MouseEvent) {
-		event.stopPropagation();
+	async function handleRename(item: Item, event?: MouseEvent) {
+		event?.stopPropagation();
 		closeMenu();
 		const newName = await promptDialog($t('common.newNamePrompt'), { defaultValue: item.name, confirmLabel: $t('common.rename') });
 		if (!newName || newName === item.name) return;
 		try {
-			await api.move(item.id, newName, currentFolderId);
+			await api.move(item.id, newName, item.parent_id); // not currentFolderId: a search result can live elsewhere
 			await load(currentFolderId);
 		} catch (err) {
 			error = err instanceof ApiError ? err.message : $t('common.errors.couldNotRename');
 		}
 	}
 
-	function handleStartMove(item: Item, event: MouseEvent) {
-		event.stopPropagation();
+	function handleStartMove(item: Item, event?: MouseEvent) {
+		event?.stopPropagation();
 		closeMenu();
 		moveDialogMode = 'move';
 		movingItems = [item];
@@ -765,8 +926,8 @@
 		movingItems = [item];
 	}
 
-	function handleStartShare(item: Item, event: MouseEvent) {
-		event.stopPropagation();
+	function handleStartShare(item: Item, event?: MouseEvent) {
+		event?.stopPropagation();
 		closeMenu();
 		sharingItem = item;
 	}
@@ -817,8 +978,8 @@
 	// items is a $state array, so this alone is enough to flip the star
 	// icon/menu label immediately (same reactivity Svelte 5 already gives
 	// any other in-place object mutation inside a $state array).
-	async function handleToggleFavorite(item: Item, event: MouseEvent) {
-		event.stopPropagation();
+	async function handleToggleFavorite(item: Item, event?: MouseEvent) {
+		event?.stopPropagation();
 		closeMenu();
 		try {
 			if (item.is_favorite) {
@@ -1029,6 +1190,7 @@
 			<path d="m20 20-3.5-3.5" stroke-linecap="round" />
 		</svg>
 		<input
+			bind:this={searchInput}
 			type="search"
 			placeholder={$t('fileBrowser.searchPlaceholder')}
 			bind:value={searchQuery}
@@ -1292,6 +1454,18 @@
 					<!-- svelte-ignore a11y_interactive_supports_focus -->
 					<!-- svelte-ignore a11y_click_events_have_key_events -->
 					<div class="dropdown-menu" onclick={(e) => e.stopPropagation()} role="menu">
+						<a
+							role="menuitem"
+							href={itemHref(item.type, item.target_id ?? item.id, currentFolderId)}
+							target="_blank"
+							rel="noopener"
+							onclick={closeMenu}
+						>
+							<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+								<path d="M14 4h6v6M20 4l-8 8M18 14v4a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4" stroke-linecap="round" stroke-linejoin="round" />
+							</svg>
+							{$t('common.openInNewTab')}
+						</a>
 						{#if item.type === 'file'}
 							<button role="menuitem" onclick={(e) => handleDownload(item, e)}>
 								<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -1410,9 +1584,7 @@
 			<div
 				class="item-list"
 				class:has-selection={selectedIds.size > 0}
-				style:padding-bottom={selectedIds.size > 0
-					? `calc(${selectionToolbarHeight}px + var(--space-4))`
-					: undefined}
+				style:padding-bottom={listPaddingBottom}
 			>
 				{#each visibleItems as item (item.id)}
 				<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -1439,6 +1611,7 @@
 					onclick={(e) => handleRowClick(item, e)}
 					ondblclick={() => handleItemDblClick(item)}
 					onkeydown={(e) => {
+						if (e.defaultPrevented) return; // the Enter shortcut already handled it
 						if (e.key === 'Enter' || e.key === ' ') {
 							e.preventDefault();
 							handleItemActivate(item);
@@ -1476,9 +1649,7 @@
 			<div
 				class="item-grid"
 				class:has-selection={selectedIds.size > 0}
-				style:padding-bottom={selectedIds.size > 0
-					? `calc(${selectionToolbarHeight}px + var(--space-4))`
-					: undefined}
+				style:padding-bottom={listPaddingBottom}
 			>
 				{#each visibleItems as item (item.id)}
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -1539,6 +1710,7 @@
 {#if currentFolderCanEdit && selectedIds.size === 0}
 	<button
 		class="fab"
+		bind:clientHeight={fabHeight}
 		aria-label={$t('fileBrowser.addAriaLabel')}
 		aria-haspopup="true"
 		aria-expanded={fabMenuOpen}

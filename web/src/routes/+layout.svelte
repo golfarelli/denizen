@@ -27,6 +27,8 @@
 	import { avatarColor } from '$lib/avatarColor';
 	import { tabbarConfig, TAB_POOL, ALL_KEYS } from '$lib/tabbarConfig';
 	import TabIcon from '$lib/TabIcon.svelte';
+	import ShortcutsDialog from '$lib/ShortcutsDialog.svelte';
+	import { IS_MAC, matchShortcut, shortcutsBlocked } from '$lib/shortcuts';
 
 	let { children } = $props();
 
@@ -115,6 +117,21 @@
 	});
 
 	onMount(registerServiceWorker);
+
+	// Shortcuts dialog: opened from the sidebar, Ctrl/Cmd+/ or ? on every page
+	// with the app shell (the file browser's own shortcuts live in
+	// routes/+page.svelte).
+	let shortcutsOpen = $state(false);
+	$effect(() => {
+		if (!$auth || $fullscreen) return;
+		function handleKeydown(e: KeyboardEvent) {
+			if (shortcutsBlocked(e) || matchShortcut(e, IS_MAC, false) !== 'help') return;
+			e.preventDefault();
+			shortcutsOpen = true;
+		}
+		window.addEventListener('keydown', handleKeydown, true);
+		return () => window.removeEventListener('keydown', handleKeydown, true);
+	});
 
 	const PUBLIC_ROUTES = ['/login', '/register'];
 
@@ -480,6 +497,13 @@
 					</svg>
 					{$t('nav.settings')}
 				</a>
+				<button class="sidebar-shortcuts-btn" onclick={() => (shortcutsOpen = true)}>
+					<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+						<rect x="3" y="6" width="18" height="12" rx="2" />
+						<path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10" stroke-linecap="round" />
+					</svg>
+					{$t('nav.shortcuts')}
+				</button>
 				{#if $me?.is_admin}
 					<a href="/admin" class:active={$page.url.pathname === '/admin'}>
 						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
@@ -587,6 +611,7 @@
 		</div>
 	</div>
 	<GlobalDialog />
+	<ShortcutsDialog bind:open={shortcutsOpen} />
 {:else}
 	<main>
 		{@render children()}

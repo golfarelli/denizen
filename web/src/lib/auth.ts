@@ -12,9 +12,7 @@ export interface AuthState {
 
 const STORAGE_KEY = 'denizen.auth';
 
-function loadInitial(): AuthState | null {
-	if (typeof localStorage === 'undefined') return null;
-	const raw = localStorage.getItem(STORAGE_KEY);
+function parse(raw: string | null): AuthState | null {
 	if (!raw) return null;
 	try {
 		return JSON.parse(raw) as AuthState;
@@ -23,21 +21,33 @@ function loadInitial(): AuthState | null {
 	}
 }
 
-export const auth = writable<AuthState | null>(loadInitial());
+/** Reads the tokens straight from localStorage, bypassing the in-memory
+ * store — another tab may have rotated them since this tab last looked. */
+export function readStoredAuth(): AuthState | null {
+	if (typeof localStorage === 'undefined') return null;
+	return parse(localStorage.getItem(STORAGE_KEY));
+}
 
-auth.subscribe((value) => {
-	if (typeof localStorage === 'undefined') return;
-	if (value) {
-		localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
-	} else {
-		localStorage.removeItem(STORAGE_KEY);
-	}
-});
+export const auth = writable<AuthState | null>(readStoredAuth());
 
+// Writes to localStorage happen only in setAuth/clearAuth below (never from
+// a store subscription): the `storage` listener must be able to update the
+// store from another tab's write without echoing it back, or two tabs would
+// ping-pong the same value forever.
 export function setAuth(state: AuthState) {
+	if (typeof localStorage !== 'undefined') localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
 	auth.set(state);
 }
 
 export function clearAuth() {
+	if (typeof localStorage !== 'undefined') localStorage.removeItem(STORAGE_KEY);
 	auth.set(null);
+}
+
+// Mirror another tab's login/rotation/logout into this tab's store. `storage`
+// only fires in *other* tabs, and we only set the store here, so no loop.
+if (typeof window !== 'undefined') {
+	window.addEventListener('storage', (e) => {
+		if (e.key === STORAGE_KEY || e.key === null) auth.set(readStoredAuth());
+	});
 }

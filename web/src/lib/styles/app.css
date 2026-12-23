@@ -348,7 +348,8 @@ input {
 	min-height: 0;
 }
 
-.sidebar-nav a {
+.sidebar-nav a,
+.sidebar-nav .sidebar-shortcuts-btn {
 	display: flex;
 	align-items: center;
 	gap: var(--space-3);
@@ -359,13 +360,26 @@ input {
 	font-size: 0.95rem;
 }
 
-.sidebar-nav a svg {
+.sidebar-nav a svg,
+.sidebar-nav .sidebar-shortcuts-btn svg {
 	flex-shrink: 0;
 	color: var(--color-text-muted);
 }
 
-.sidebar-nav a:hover {
+.sidebar-nav a:hover,
+.sidebar-nav .sidebar-shortcuts-btn:hover {
 	background: var(--color-border);
+}
+
+/* A <button> that looks like the nav links above. */
+.sidebar-nav .sidebar-shortcuts-btn {
+	width: 100%;
+	border: 0;
+	background: none;
+	font: inherit;
+	font-size: 0.95rem;
+	text-align: left;
+	cursor: pointer;
 }
 
 .sidebar-nav a.active {
@@ -1538,6 +1552,53 @@ dialog.card {
 	padding: var(--space-6);
 }
 
+dialog.shortcuts-dialog {
+	max-width: 520px;
+	max-height: 90dvh;
+	overflow-y: auto;
+}
+
+.shortcuts-dialog h2 {
+	margin: 0 0 var(--space-4);
+}
+
+.shortcuts-list {
+	display: grid;
+	grid-template-columns: 1fr auto;
+	gap: var(--space-2) var(--space-4);
+	align-items: center;
+	margin: 0 0 var(--space-4);
+}
+
+.shortcuts-list dt,
+.shortcuts-list dd {
+	margin: 0;
+}
+
+.shortcuts-list dd {
+	text-align: right;
+	color: var(--color-text-muted);
+}
+
+.shortcuts-list kbd {
+	display: inline-block;
+	min-width: 1.6em;
+	padding: 0.1rem 0.4rem;
+	border: 1px solid var(--color-border);
+	border-bottom-width: 2px;
+	border-radius: 4px;
+	background: var(--color-surface);
+	color: var(--color-text);
+	font: inherit;
+	font-size: 0.8rem;
+	text-align: center;
+}
+
+.shortcuts-sep {
+	margin: 0 0.35rem;
+	font-size: 0.8rem;
+}
+
 dialog::backdrop {
 	background: rgba(0, 0, 0, 0.4);
 }
@@ -1751,7 +1812,8 @@ dialog::backdrop {
 	padding: var(--space-1);
 }
 
-.dropdown-menu button {
+.dropdown-menu button,
+.dropdown-menu a[role='menuitem'] {
 	display: flex;
 	align-items: center;
 	gap: var(--space-2);
@@ -1764,13 +1826,16 @@ dialog::backdrop {
 	font: inherit;
 	color: inherit;
 	cursor: pointer;
+	text-decoration: none;
 }
 
-.dropdown-menu button svg {
+.dropdown-menu button svg,
+.dropdown-menu a[role='menuitem'] svg {
 	flex-shrink: 0;
 }
 
-.dropdown-menu button:hover {
+.dropdown-menu button:hover,
+.dropdown-menu a[role='menuitem']:hover {
 	background: var(--color-surface);
 }
 
@@ -1904,6 +1969,11 @@ dialog::backdrop {
 		display: none;
 	}
 
+	/* No physical keyboard on a phone: the shortcuts entry is noise there. */
+	.sidebar-nav .sidebar-shortcuts-btn {
+		display: none;
+	}
+
 	.bottom-tabbar {
 		display: flex;
 	}
@@ -2007,7 +2077,8 @@ dialog::backdrop {
 		padding-bottom: calc(var(--space-2) + env(safe-area-inset-bottom, 0px));
 	}
 
-	.dropdown-menu button {
+	.dropdown-menu button,
+	.dropdown-menu a[role='menuitem'] {
 		padding: var(--space-3);
 		font-size: 1rem;
 	}

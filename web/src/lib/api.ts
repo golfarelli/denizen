@@ -1,6 +1,6 @@
 import { get } from 'svelte/store';
 import { goto } from '$app/navigation';
-import { auth, setAuth, clearAuth } from './auth';
+import { auth, setAuth, clearAuth, readStoredAuth } from './auth';
 
 /** Mirrors the backend's {"error": {code, message}} envelope — see
  * internal/apperr/apperr.go and internal/httpio/response.go. */
@@ -31,19 +31,77 @@ async function rawFetch(path: string, init: RequestInit = {}): Promise<Response>
 /** Exported for internal/upload.ts's tus client too — a large upload can
  * easily outlive the access token's TTL (default 15 minutes), so it needs
  * to be able to refresh mid-upload the same way apiFetch does between two
- * ordinary requests. */
-export async function refreshAccessToken(): Promise<boolean> {
-	const state = get(auth);
-	if (!state?.refreshToken) return false;
-	const res = await fetch('/api/v1/auth/refresh', {
-		method: 'POST',
-		headers: { 'Content-Type': 'application/json' },
-		body: JSON.stringify({ refresh_token: state.refreshToken })
-	});
-	if (!res.ok) return false;
-	const tokens = await res.json();
-	setAuth({ accessToken: tokens.access_token, refreshToken: tokens.refresh_token });
-	return true;
+ * ordinary requests.
+ *
+ * The backend rotates refresh tokens on use (the presented one is revoked,
+ * a brand new pair issued) — see AuthService.Refresh. So two refreshes with
+ * the same stored token can never both succeed, and the loser used to log
+ * the user out. Two layers prevent that:
+ *  - refreshInFlight shares one request between callers in the same tab;
+ *  - a Web Lock serializes refreshes across tabs, and inside it we re-read
+ *    localStorage: if another tab already rotated the token we adopt its
+ *    pair instead of presenting our stale one.
+ *
+ * Only a real rejection of the token ('rejected') means "log out"; a network
+ * error or 5xx ('transient', e.g. a phone waking up or the server
+ * restarting) leaves the tokens alone so the next request can retry. */
+export type RefreshResult = 'ok' | 'rejected' | 'transient';
+
+let refreshInFlight: Promise<RefreshResult> | null = null;
+
+export function refreshAccessToken(): Promise<RefreshResult> {
+	if (!refreshInFlight) {
+		const presented = get(auth)?.refreshToken;
+		// navigator.locks only exists in secure contexts; on plain HTTP the
+		// in-tab dedupe plus the localStorage re-read below is all we get.
+		const run = () => doRefresh(presented);
+		refreshInFlight = (typeof navigator !== 'undefined' && navigator.locks
+			? navigator.locks.request('denizen-refresh', run)
+			: run()
+		).finally(() => {
+			refreshInFlight = null;
+		});
+	}
+	return refreshInFlight;
+}
+
+async function doRefresh(presented: string | undefined): Promise<RefreshResult> {
+	const stored = readStoredAuth();
+	if (!stored?.refreshToken) {
+		auth.set(null); // logged out in another tab
+		return 'rejected';
+	}
+	if (stored.refreshToken !== presented) {
+		auth.set(stored); // another tab already rotated: adopt its pair
+		return 'ok';
+	}
+	let res: Response;
+	try {
+		res = await fetch('/api/v1/auth/refresh', {
+			method: 'POST',
+			headers: { 'Content-Type': 'application/json' },
+			body: JSON.stringify({ refresh_token: stored.refreshToken })
+		});
+	} catch {
+		return 'transient';
+	}
+	if (res.ok) {
+		const tokens = await res.json().catch(() => null);
+		if (!tokens?.access_token) return 'transient';
+		setAuth({ accessToken: tokens.access_token, refreshToken: tokens.refresh_token });
+		return 'ok';
+	}
+	if (res.status === 400 || res.status === 401 || res.status === 403) {
+		// Rejected, but a login in another tab may have replaced the tokens
+		// meanwhile: never wipe newer ones.
+		const now = readStoredAuth();
+		if (now && now.refreshToken !== stored.refreshToken) {
+			auth.set(now);
+			return 'ok';
+		}
+		return 'rejected';
+	}
+	return 'transient';
 }
 
 /** Fetch with the access token attached, transparently refreshing it once
@@ -51,12 +109,14 @@ export async function refreshAccessToken(): Promise<boolean> {
 export async function apiFetch(path: string, init: RequestInit = {}): Promise<Response> {
 	let res = await rawFetch(path, init);
 	if (res.status === 401 && get(auth)) {
-		if (await refreshAccessToken()) {
+		const result = await refreshAccessToken();
+		if (result === 'ok') {
 			res = await rawFetch(path, init);
-		} else {
+		} else if (result === 'rejected') {
 			clearAuth();
 			await goto('/login');
 		}
+		// 'transient': keep the session, surface the 401 to the caller.
 	}
 	return res;
 }
