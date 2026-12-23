@@ -109,6 +109,19 @@
 	// reserve and was wrong twice: the bar wraps to a different number of
 	// lines depending on the viewport width and the translated label widths.
 	let selectionToolbarHeight = $state(0);
+	// Same idea for the mobile .fab: measured (0 when not rendered or
+	// display:none on desktop) so the last row can scroll clear of it.
+	let fabHeight = $state(0);
+	// Bottom reserve under the listing: the selection toolbar while selecting,
+	// else the FAB. main.with-topbar's own padding already clears the tab bar,
+	// so only the FAB's height plus a margin is added on top of it.
+	const listPaddingBottom = $derived(
+		selectedIds.size > 0
+			? `calc(${selectionToolbarHeight}px + var(--space-4))`
+			: currentFolderCanEdit && fabHeight > 0
+				? `calc(${fabHeight}px + var(--space-4))`
+				: undefined
+	);
 	// The last item explicitly clicked or Ctrl/Cmd-clicked (not
 	// Shift-clicked) — Shift+click selects the whole range between this and
 	// the new target, same anchor Drive/Finder both use, kept until a plain
@@ -1410,9 +1423,7 @@
 			<div
 				class="item-list"
 				class:has-selection={selectedIds.size > 0}
-				style:padding-bottom={selectedIds.size > 0
-					? `calc(${selectionToolbarHeight}px + var(--space-4))`
-					: undefined}
+				style:padding-bottom={listPaddingBottom}
 			>
 				{#each visibleItems as item (item.id)}
 				<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -1476,9 +1487,7 @@
 			<div
 				class="item-grid"
 				class:has-selection={selectedIds.size > 0}
-				style:padding-bottom={selectedIds.size > 0
-					? `calc(${selectionToolbarHeight}px + var(--space-4))`
-					: undefined}
+				style:padding-bottom={listPaddingBottom}
 			>
 				{#each visibleItems as item (item.id)}
 					<!-- svelte-ignore a11y_no_static_element_interactions -->
@@ -1539,6 +1548,7 @@
 {#if currentFolderCanEdit && selectedIds.size === 0}
 	<button
 		class="fab"
+		bind:clientHeight={fabHeight}
 		aria-label={$t('fileBrowser.addAriaLabel')}
 		aria-haspopup="true"
 		aria-expanded={fabMenuOpen}
