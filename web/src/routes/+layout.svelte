@@ -376,6 +376,22 @@
 									role="menuitem"
 									onclick={() => {
 										newMenuOpen = false;
+										$newMenuActions?.uploadFolder();
+									}}
+								>
+									<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+										<path
+											d="M4 6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6Z"
+											stroke-linejoin="round"
+										/>
+										<path d="M12 16v-5M10 13l2-2 2 2" stroke-linecap="round" stroke-linejoin="round" />
+									</svg>
+									{$t('fileBrowser.uploadFolderPlain')}
+								</button>
+								<button
+									role="menuitem"
+									onclick={() => {
+										newMenuOpen = false;
 										$newMenuActions?.scan();
 									}}
 								>

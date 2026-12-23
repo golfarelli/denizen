@@ -1540,6 +1540,17 @@ main.fullscreen {
 	font-size: 0.85rem;
 }
 
+/* Paths that failed inside an uploaded folder, under its .upload-entry. */
+.upload-failed {
+	margin: 0;
+	padding: var(--space-2) 0 var(--space-2) var(--space-4);
+	max-height: 10rem;
+	overflow-y: auto;
+	font-size: 0.85rem;
+	color: var(--color-text-muted);
+	overflow-wrap: anywhere;
+}
+
 .upload-status-done {
 	color: var(--color-accent);
 	font-size: 0.85rem;

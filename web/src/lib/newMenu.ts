@@ -11,6 +11,7 @@ import { writable } from 'svelte/store';
 // Shares — pages that don't support creating anything in place).
 export interface NewMenuActions {
 	upload: () => void;
+	uploadFolder: () => void;
 	scan: () => void;
 	newFolder: () => void;
 	newBlankDocument: (ext: 'docx' | 'xlsx' | 'pptx') => void;

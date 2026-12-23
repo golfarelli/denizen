@@ -9,6 +9,7 @@
 	import { api, ApiError, type Item } from '$lib/api';
 	import { auth } from '$lib/auth';
 	import { startUpload } from '$lib/upload';
+	import { readDrop, readFolder, readPicked, uploadFolder, type FolderTree } from '$lib/folderUpload';
 	import ShareDialog from '$lib/ShareDialog.svelte';
 	import BulkShareDialog from '$lib/BulkShareDialog.svelte';
 	import MoveDialog from '$lib/MoveDialog.svelte';
@@ -52,6 +53,10 @@
 		progress: number;
 		status: 'uploading' | 'done' | 'error';
 		error?: string;
+		// A whole folder is one entry (see uploadTree): its file count, and the
+		// paths that failed.
+		count?: string;
+		failed?: string[];
 	}
 
 	let items = $state<Item[]>([]);
@@ -96,6 +101,7 @@
 	$effect(() => {
 		newMenuActions.set({
 			upload: () => fileInput.click(),
+			uploadFolder: pickFolder,
 			scan: () => (scanOpen = true),
 			newFolder: () => handleNewFolder(),
 			newBlankDocument: (ext) => handleNewBlankDocument(ext),
@@ -1139,7 +1145,54 @@
 	function handleDrop(event: DragEvent) {
 		event.preventDefault();
 		dragging = false;
-		if (event.dataTransfer?.files.length) uploadFiles(event.dataTransfer.files);
+		if (!event.dataTransfer) return;
+		const { files, folders } = readDrop(event.dataTransfer);
+		uploadFiles(files);
+		uploadTrees(folders.map((dir) => ({ name: dir.name, read: () => readFolder(dir) })));
+	}
+
+	// Created on demand rather than sitting in the markup next to fileInput:
+	// webkitdirectory turns an input into a folders-only picker.
+	function pickFolder() {
+		const input = document.createElement('input');
+		input.type = 'file';
+		input.webkitdirectory = true;
+		input.onchange = () => {
+			const { files, folders } = readPicked(input.files ?? []);
+			uploadFiles(files);
+			uploadTrees(folders.map((tree) => ({ name: tree.name, read: async () => tree })));
+		};
+		input.click();
+	}
+
+	// One folder after the other, so that the limit on parallel uploads
+	// (lib/folderUpload.ts) holds for the whole drop.
+	async function uploadTrees(sources: { name: string; read: () => Promise<FolderTree> }[]) {
+		const parentId = currentFolderId; // the user may navigate away meanwhile
+		const queued = sources.map((source) => {
+			const id = newUploadId();
+			uploads.push({ id, name: source.name, progress: 0, status: 'uploading' });
+			return { ...source, id };
+		});
+		for (const { id, read } of queued) {
+			const update = (patch: Partial<UploadEntry>) => {
+				const entry = uploads.find((u) => u.id === id);
+				if (entry) Object.assign(entry, patch);
+			};
+			try {
+				const { failed, total } = await uploadFolder(
+					await read(),
+					parentId,
+					() => load(currentFolderId),
+					({ percent, done, total }) => update({ progress: percent, count: total ? `${done}/${total}` : undefined })
+				);
+				if (failed.length === 0) update({ status: 'done', progress: 100 });
+				else update({ status: 'error', failed, error: $t('fileBrowser.errors.folderIncomplete', { count: failed.length }) });
+			} catch (err) {
+				update({ status: 'error', error: err instanceof ApiError ? err.message : $t('fileBrowser.errors.couldNotUploadFolder') });
+			}
+			load(currentFolderId);
+		}
 	}
 
 	function formatSize(bytes: number): string {
@@ -1346,6 +1399,7 @@
 		{#each uploads as entry (entry.id)}
 			<div class="upload-entry">
 				<span class="upload-name">{entry.name}</span>
+				{#if entry.count}<span class="upload-percent">{entry.count}</span>{/if}
 				{#if entry.status === 'uploading'}
 					<div class="upload-bar"><div class="upload-bar-fill" style="width: {entry.progress}%"></div></div>
 					<span class="upload-percent">{entry.progress}%</span>
@@ -1357,6 +1411,11 @@
 					<button class="btn icon-btn" aria-label={$t('fileBrowser.dismiss')} onclick={() => dismissUpload(entry.id)}>✕</button>
 				{/if}
 			</div>
+			{#if entry.failed}
+				<ul class="upload-failed">
+					{#each entry.failed as path}<li>{path}</li>{/each}
+				</ul>
+			{/if}
 		{/each}
 	</div>
 {/if}
@@ -1743,6 +1802,22 @@
 				<path d="M12 15V4M8 8l4-4 4 4M5 20h14" stroke-linecap="round" stroke-linejoin="round" />
 			</svg>
 			{$t('fileBrowser.uploadPlain')}
+		</button>
+		<button
+			role="menuitem"
+			onclick={() => {
+				fabMenuOpen = false;
+				pickFolder();
+			}}
+		>
+			<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+				<path
+					d="M4 6a2 2 0 0 1 2-2h4l2 2h6a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6Z"
+					stroke-linejoin="round"
+				/>
+				<path d="M12 16v-5M10 13l2-2 2 2" stroke-linecap="round" stroke-linejoin="round" />
+			</svg>
+			{$t('fileBrowser.uploadFolderPlain')}
 		</button>
 		<button
 			role="menuitem"
