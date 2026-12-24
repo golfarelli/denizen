@@ -77,6 +77,7 @@
 	"fileBrowser.gridView": "Grid view",
 	"fileBrowser.new": "+ New",
 	"fileBrowser.uploadPlain": "Upload",
+	"fileBrowser.uploadFilesPlain": "Upload files",
 	"fileBrowser.uploadFolderPlain": "Upload folder",
 	"fileBrowser.scanPlain": "Scan",
 	"fileBrowser.newFolderPlain": "New folder",

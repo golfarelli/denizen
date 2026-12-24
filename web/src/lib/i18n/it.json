@@ -77,6 +77,7 @@
 	"fileBrowser.gridView": "Vista griglia",
 	"fileBrowser.new": "+ Nuovo",
 	"fileBrowser.uploadPlain": "Carica",
+	"fileBrowser.uploadFilesPlain": "Carica file",
 	"fileBrowser.uploadFolderPlain": "Carica cartella",
 	"fileBrowser.scanPlain": "Scansiona",
 	"fileBrowser.newFolderPlain": "Nuova cartella",

@@ -370,7 +370,7 @@
 									<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
 										<path d="M12 15V4M8 8l4-4 4 4M5 20h14" stroke-linecap="round" stroke-linejoin="round" />
 									</svg>
-									{$t('fileBrowser.uploadPlain')}
+									{$t('fileBrowser.uploadFilesPlain')}
 								</button>
 								<button
 									role="menuitem"
